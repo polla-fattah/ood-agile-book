@@ -80,10 +80,14 @@ By the end of this chapter, you should be able to:
 
 ## How to Use This Chapter
 
-* **Core reading:** 8.1, 8.2, 8.5 and 8.7. **Factory Method** and **Adapter** are the two suggested live demonstrations.
-* **Working-knowledge reading:** 8.3 (Abstract Factory), 8.4 (Builder), 8.6 (Decorator). Read each, run its example and, for the decorator, **predict both audit histories before you run the tests**. Working knowledge is not optional, but asks for understanding, not independent implementation.
-* **Minimum lab:** steps 1 to 3, 5 and 9. This is midterm week: **do the minimum lab first**.
-* **If you want more:** steps 4 and 6 to 8.
+| | Sections | What you do |
+|---|---|---|
+| **Core** | 8.1, 8.2, 8.5, 8.7 | Understand and implement. **Factory Method** and **Adapter** are the live demonstrations |
+| **Working knowledge** | 8.3, 8.4, 8.6 | Read and run the example; **predict both audit histories before running the tests**. Not optional, but no independent implementation |
+| **Minimum lab** | 8.10 steps 1 to 3, 5 and 9 | **Do these first**: this is midterm week |
+| **If you want more** | Steps 4, 6 to 8; 8.8; 8.11 | Comparison, AI activity, exercises, questions |
+
+* Exercise solutions sit **outside the 63 JUnit runs** that form the project's regression baseline, so they never change that count.
 
 ---
 
@@ -295,6 +299,15 @@ PatternExamples.simpleExporter(false).export("R1");
 
 ---
 
+## Where Does the Next Format Land?
+
+* Suppose the office asks for a **third format**, say Markdown.
+* **Factory Method:** add a `MarkdownJob` subclass that overrides `createExporter()`. `ExportJob`, `PlainJob` and `HtmlJob` **stay untouched**.
+* **Simple factory:** the `boolean` flag no longer fits. The parameter becomes an enum and **the one conditional is edited**.
+* Neither answer is wrong. The question is **who should own the choice**: one assembly location, or each creator subclass.
+
+---
+
 ## Factory Method: Test, Trade-Off and Non-Use
 
 * Tests exercise both concrete jobs and an **instrumented creator** whose hook returns a distinctive exporter: the inherited workflow uses the chosen product; null input is rejected before export.
@@ -335,7 +348,38 @@ PatternExamples.simpleExporter(false).export("R1");
 
 ---
 
-## The Family
+## The Family in Code (1 of 2)
+
+```java
+public interface ReceiptFamily {
+    Heading heading();
+    Body body();
+}
+
+public static final class HtmlFamily implements ReceiptFamily {
+    public Heading heading() { return text -> "<h1>" + escape(text) + "</h1>"; }
+    public Body body()       { return text -> "<p>" + escape(text) + "</p>"; }
+}
+```
+
+* One class supplies **both roles**. `PlainFamily` does the same with plain text.
+
+---
+
+## The Family in Code (2 of 2)
+
+```java
+public static String receipt(ReceiptFamily family, String title, String detail) {
+    Objects.requireNonNull(family, "family");
+    return family.heading().render(title) + family.body().render(detail);
+}
+```
+
+* The client **picks a family once**. It cannot pick the heading and the body separately.
+
+---
+
+## Figure 8.2: Abstract Factory
 
 <!--svg:ch08-family-->
 <div>
@@ -376,6 +420,17 @@ PatternExamples.simpleExporter(false).export("R1");
 </svg>
 </div>
 <!--/svg-->
+
+---
+
+## Figure 8.1 Against Figure 8.2
+
+| | Factory Method (8.1) | Abstract Factory (8.2) |
+|---|---|---|
+| **What varies** | One creation method | A whole family of creation methods |
+| **How it varies** | A subclass overrides a hook | Another family implements the interface |
+| **Where the client meets it** | Inside an inherited workflow | Received as a parameter |
+| **Products** | One role (`Exporter`) | Several matching roles (`Heading`, `Body`) |
 
 ---
 
@@ -546,6 +601,7 @@ columns = List.copyOf(builder.columns);
 * It **implements the application interface** while **holding the incompatible provider** collaborator.
 * The provider interface here is a **local model of an external contract**, not an HTTP client. A map-backed example makes every case reproducible.
 * A real client later needs **provider-specific integration tests**.
+* Gamma et al. also describe a **class Adapter**, which *inherits* from the adaptee instead of holding it. Java's single inheritance and the need to **substitute a test double** for the provider both favour the object form.
 
 ---
 
@@ -618,6 +674,15 @@ return Optional.of(new Borrower(row.key(), category));
 
 ---
 
+## Read `find` Against the Table
+
+* **Each line enforces one row** of the translation contract: the declared failure, null, mismatched identifier, the two kinds, inactive, unknown status, present.
+* Notice what is **not** there: no `catch (RuntimeException e)` and **no default category**.
+* So an unexpected programming exception **passes straight through**, exactly as the last row requires.
+* Reviewing an adapter means **checking code and table row by row**, not trusting that it compiles.
+
+---
+
 ## The New Entry Point
 
 * `DirectoryReservationService` validates the local identifier, item and date, **looks up the borrower**, and calls the existing coordinator **only after obtaining a valid domain borrower**.
@@ -651,7 +716,7 @@ return coordinator.reserve(borrower.id(), itemId, start, days, borrower.category
 
 ---
 
-## Figure 8.2: An Active Borrower
+## Figure 8.3: An Active Borrower
 
 <!--svg:ch08-seq-ok-->
 <div>
@@ -690,7 +755,7 @@ return coordinator.reserve(borrower.id(), itemId, start, days, borrower.category
 
 ---
 
-## Figure 8.2: Missing, Inactive, or Failed
+## Figure 8.3: Missing, Inactive, or Failed
 
 <!--svg:ch08-seq-fail-->
 <div>
@@ -869,6 +934,19 @@ events.add("sent");
 try { delegate.send(message); }
 catch (DeliveryFailure failure) { delegate.send(message); }
 ```
+
+---
+
+## Nesting Is Written in the Constructors
+
+```java
+Sender auditOutside = new AuditedSender(new RetryOnceSender(real), events);
+Sender retryOutside = new RetryOnceSender(new AuditedSender(real, events));
+```
+
+* **Three things make each one a Decorator:** it **holds** a `Sender`, it **is** a `Sender`, and it **adds behaviour** around the delegated call.
+* Because every decorator is itself a `Sender`, they nest. **The outer constructor call is the outer behaviour.**
+* Read the two lines aloud, then predict the events on the next slide **before** looking.
 
 ---
 
@@ -1224,6 +1302,8 @@ public static final class CountingSender implements Sender {
 
 5. A directory adapter catches `RuntimeException` and returns an empty result. Describe at least two different failures this hides and the resulting problem for the application.
 6. A team changes `Audit(Retry(sender))` to `Retry(Audit(sender))` because both satisfy `Sender`. Predict the audit histories for one failure followed by success and explain the requirement that selects between them.
+
+* **Write your own answer first.** Full model answers are in the companion file, **Section 10**.
 
 ---
 
