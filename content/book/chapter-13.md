@@ -11,13 +11,13 @@ The visiting-researcher rule passes every unit test, and the demonstration works
 
 Not one of these is a mistake in the rule. Each lives at a **boundary** between our code and something we do not control: a file, a network service, a setting. A unit test that builds its own objects by hand cannot see a boundary, because the boundary is exactly what the test has replaced. This chapter is about checking the places where our code meets something else, putting those checks into a pipeline that runs them in the right order, and releasing a change in a way that can be undone.
 
-The worked change is CR-12 from Chapter 12: visiting researchers, with sponsor approval, behind one flag. It is a **teaching contract**, not an institutional policy, and your team applies its own released variant. You will start by choosing unit, integration and end-to-end checks for different risks, saying what each of them cannot show, and by writing a contract test that several implementations must pass. You will implement the changed requirement with regression protection and a clear separation between expected rejections and operational failures, then configure a modest delivery pipeline, run it and learn to read a failure in it. You will distinguish continuous delivery from continuous deployment and label a simulated deployment honestly. And you will evaluate a feature flag and a rollback plan, including what rollback does not undo.
+The worked change is CR-12 from [Chapter 12]({{< relref "chapter-12" >}}): visiting researchers, with sponsor approval, behind one flag. It is a **teaching contract**, not an institutional policy, and your team applies its own released variant. You will start by choosing unit, integration and end-to-end checks for different risks, saying what each of them cannot show, and by writing a contract test that several implementations must pass. You will implement the changed requirement with regression protection and a clear separation between expected rejections and operational failures, then configure a modest delivery pipeline, run it and learn to read a failure in it. You will distinguish continuous delivery from continuous deployment and label a simulated deployment honestly. And you will evaluate a feature flag and a rollback plan, including what rollback does not undo.
 
 This is Week 12, supporting LO3 and LO6 and Milestone 4 (Sprint 3: the change absorbed, with integration tests and CI/CD). The required reading is Martin (2002), *Testing* (review) [11]; the recommended reading is selected chapters of Humble and Farley, *Continuous Delivery* [12]. The Week 12 lab is an automated build, test and integration pipeline. The chapter creates no new deadlines, weights or marking rules, and the approved Milestone 4 instructions decide what you submit.
 
-You start from the Chapter 11 project and Chapter 12's change specification CR-12, its acceptance matrix (examples AC1 to AC18) and its ordered backlog. This chapter implements the change. The Chapter 11 listings are not repeated, and the companion lists only the files that are new or changed, along with the tests, the scripts, the model answers and teaching notes.
+You start from the [Chapter 11]({{< relref "chapter-11" >}}) project and [Chapter 12]({{< relref "chapter-12" >}})'s change specification CR-12, its acceptance matrix (examples AC1 to AC18) and its ordered backlog. This chapter implements the change. The Chapter 11 listings are not repeated, and the companion lists only the files that are new or changed, along with the tests, the scripts, the model answers and teaching notes.
 
-Sections 13.1 to 13.5, 13.7 and 13.8 are the core reading. Section 13.6 (feature flags, configuration and rollback) is working knowledge: learn to run one flag safely; you do not build a flag platform. What you must do is steps B1 to B4 and T1 to T5 of the practical activity in Section 13.11. Steps B1 to B4 run on the book's project and are running, tracing and diagnosis, because the finished version is supplied and there is nothing to rebuild; steps T1 to T5 run on your team's project and produce your Milestone 4 evidence. If you want more, there are steps B5 to B7 (deliver and roll back a simulated release, do the AI activity, break a boundary on purpose), the questions and the transfer challenge in Section 13.12, and the extension at the end of Section 13.11.
+[Sections 13.1 to 13.5](#131-what-can-go-wrong-at-a-boundary-risks-and-test-scope), 13.7 and 13.8 are the core reading. [Section 13.6](#136-feature-flags-configuration-and-rollback) (feature flags, configuration and rollback) is working knowledge: learn to run one flag safely; you do not build a flag platform. What you must do is steps B1 to B4 and T1 to T5 of the practical activity in [Section 13.11](#1311-try-it-yourself-run-the-pipeline-and-deliver-a-flagged-change). Steps B1 to B4 run on the book's project and are running, tracing and diagnosis, because the finished version is supplied and there is nothing to rebuild; steps T1 to T5 run on your team's project and produce your Milestone 4 evidence. If you want more, there are steps B5 to B7 (deliver and roll back a simulated release, do the AI activity, break a boundary on purpose), the questions and the transfer challenge in [Section 13.12](#1312-questions-to-think-with-and-a-transfer-challenge), and the extension at the end of Section 13.11.
 
 ## 13.1 What can go wrong at a boundary? Risks and test scope
 
@@ -96,7 +96,7 @@ A client that can wait for ever, retry silently or answer “not found” when i
 | Connection refused | Fails |
 | A body that is not exactly two fields | Fails: a guess is worse than a failure |
 
-**Policy: one attempt, a bounded wait, no retry and no fallback answer.** The wait bounds the whole lookup, including the time to receive the body. A failure becomes a `DirectoryException` in the adapter and stops the request, so no reservation is made and nobody is notified. Two consequences matter. An outage must never look like a missing borrower, because that would tell a real borrower that they do not exist. And no borrower is given a category that the provider did not state: an unknown kind code is also a failure, and it is never defaulted to student or staff. A retry would repeat a slow call while a person waits, and a cached answer would grant a category the provider is not currently stating. Both could be justified later by measured outages, and neither is assumed now. Appendix F applies the same questions to a model rather than a directory: a contract the domain owns, an enforced time limit, a cautious fallback where one is safe, and a staged rollout.
+**Policy: one attempt, a bounded wait, no retry and no fallback answer.** The wait bounds the whole lookup, including the time to receive the body. A failure becomes a `DirectoryException` in the adapter and stops the request, so no reservation is made and nobody is notified. Two consequences matter. An outage must never look like a missing borrower, because that would tell a real borrower that they do not exist. And no borrower is given a category that the provider did not state: an unknown kind code is also a failure, and it is never defaulted to student or staff. A retry would repeat a slow call while a person waits, and a cached answer would grant a category the provider is not currently stating. Both could be justified later by measured outages, and neither is assumed now. [Appendix F]({{< relref "appendix-f" >}}) applies the same questions to a model rather than a directory: a contract the domain owns, an enforced time limit, a cautious fallback where one is safe, and a staged rollout.
 
 ### A timeout that covers less than you think
 
@@ -179,7 +179,7 @@ The same chain is written as a GitHub Actions workflow, where `needs` makes jobs
 
 ### Quality gates are decisions about what blocks a release
 
-A **gate** is a rule that stops the pipeline. Here the gates are: every selected test passes, the architecture checks of Chapter 10 pass, and a stage that selects no tests fails instead of passing silently. The last rule matters: a mistyped tag would otherwise give a green stage that checked nothing.
+A **gate** is a rule that stops the pipeline. Here the gates are: every selected test passes, the architecture checks of [Chapter 10]({{< relref "chapter-10" >}}) pass, and a stage that selects no tests fails instead of passing silently. The last rule matters: a mistyped tag would otherwise give a green stage that checked nothing.
 
 A pipeline is evidence about the checks it contains. It does not establish that the program is secure, that every rule is right or that real users will be served. Say what each gate checks, and what it does not.
 
@@ -203,7 +203,7 @@ Both paths are tested, in the acceptance examples, in the end-to-end journeys an
 
 ### A removal plan is part of the flag
 
-A flag that nobody removes becomes a permanent branch. The decision record sets the conditions: the released variant is accepted, both settings have passed in the pipeline for the release candidate, and a decision to keep visitors enabled is recorded. Then the flag, the disabled path and its tests are deleted together, in one commit. Review the flag at the handover in Chapter 14. Flags are inventory, and inventory has a carrying cost [6].
+A flag that nobody removes becomes a permanent branch. The decision record sets the conditions: the released variant is accepted, both settings have passed in the pipeline for the release candidate, and a decision to keep visitors enabled is recorded. Then the flag, the disabled path and its tests are deleted together, in one commit. Review the flag at the handover in [Chapter 14]({{< relref "chapter-14" >}}). Flags are inventory, and inventory has a carrying cost [6].
 
 ### Configuration is not a flag
 
@@ -238,7 +238,7 @@ The order is observable when more than one thing is wrong. A four-day visitor re
 
 ### Mapping every acceptance example to evidence
 
-Chapter 12 specified eighteen acceptance examples. Each has a test, and the companion lists them. Every example builds its own setup, so one failure cannot hide another. A short excerpt:
+[Chapter 12]({{< relref "chapter-12" >}}) specified eighteen acceptance examples. Each has a test, and the companion lists them. Every example builds its own setup, so one failure cannot hide another. A short excerpt:
 
 ```java
 @Test void ac9_theRequestInstantAtValidUntilOrBeforeValidFromIsRejected() {
@@ -261,11 +261,11 @@ Chapter 12 specified eighteen acceptance examples. Each has a test, and the comp
 
 ### What the regression suite shows
 
-Adding `VISITOR` to the category enum has a deliberate consequence: the coordinator requires a policy for every category, so every test that builds a coordinator with a complete policy map needed one more entry. That was four constructions in three test files. **No assertion changed.** The inherited Chapter 11 tests passed unchanged after that edit. A regression suite that passes shows that the old behaviours it covers are intact. It says nothing about behaviour the old suite never covered, and nothing about whether the new rule is right.
+Adding `VISITOR` to the category enum has a deliberate consequence: the coordinator requires a policy for every category, so every test that builds a coordinator with a complete policy map needed one more entry. That was four constructions in three test files. **No assertion changed.** The inherited [Chapter 11]({{< relref "chapter-11" >}}) tests passed unchanged after that edit. A regression suite that passes shows that the old behaviours it covers are intact. It says nothing about behaviour the old suite never covered, and nothing about whether the new rule is right.
 
 ### Unresolved items keep their names
 
-AC18 deserves attention. A visitor who returns a loan late appears in the overdue report, and the report knows only student and staff kinds, so it applies its “any other kind” rule: one unit a day with no grace and no cap. That is the suspected defect SD-11-1 from Chapter 11, and it now has a real consequence. The change does not fix it: only the records office can say what a visitor's late fine should be. The count rule SD-12 also stays as it is. Naming these items, and showing in a test what each does today, is more useful than silently resolving them.
+AC18 deserves attention. A visitor who returns a loan late appears in the overdue report, and the report knows only student and staff kinds, so it applies its “any other kind” rule: one unit a day with no grace and no cap. That is the suspected defect SD-11-1 from [Chapter 11]({{< relref "chapter-11" >}}), and it now has a real consequence. The change does not fix it: only the records office can say what a visitor's late fine should be. The count rule SD-12 also stays as it is. Naming these items, and showing in a test what each does today, is more useful than silently resolving them.
 
 ## 13.8 Preparing the Milestone 4 evidence
 
@@ -297,12 +297,12 @@ Do not claim a hosted pipeline run, a public deployment or a peer review that di
 
 ## 13.9 An integration test that mocks its boundary: judging an AI proposal
 
-Chapter 15 gathers the AI workflows that recur in this book. This activity is complete on its own, and the ready-made proposal below is all you need.
+[Chapter 15]({{< relref "chapter-15" >}}) gathers the AI workflows that recur in this book. This activity is complete on its own, and the ready-made proposal below is all you need.
 
 | | For this activity |
 |---|---|
 | Your goal | Decide what a proposed integration test actually verifies, and repair it so that it verifies what its name claims |
-| You start with | The approval adapter, the visitor gate and the integration tests of Section 13.2 |
+| You start with | The approval adapter, the visitor gate and the integration tests of [Section 13.2](#132-where-our-code-meets-the-outside-integration-and-contract-tests) |
 | What is in bounds | Judge and repair the proposed test; do not weaken the adapter or its other tests |
 | How to check | Introduce one fault into the parser in a scratch copy and see which tests notice it |
 | How to decide | A verdict on the test, a repaired test and an explanation of what each verifies |
@@ -352,16 +352,16 @@ A secondary activity: take the real failure output in the companion's pipeline r
 
 ## 13.11 Try it yourself: run the pipeline and deliver a flagged change
 
-You start from the Chapter 11 code with the Chapter 13 files from the companion, Chapter 12's CR-12 specification, and your team's repository. Steps B1 to B7 use the book's project; steps T1 to T5 use your team's project.
+You start from the [Chapter 11]({{< relref "chapter-11" >}}) code with the Chapter 13 files from the companion, [Chapter 12]({{< relref "chapter-12" >}})'s CR-12 specification, and your team's repository. Steps B1 to B7 use the book's project; steps T1 to T5 use your team's project.
 
-If your instructor demonstrates the task, they will run `scripts/pipeline.sh` and read each stage's output, break the register parser on purpose and run it again to show which stage notices, and run the flag-off and flag-on journeys. For guided practice, classify four risks of your choice as unit, integration or end-to-end checks and say what each check cannot show, then read the directory policy table in Section 13.2 and predict the outcome for a response the table does not list.
+If your instructor demonstrates the task, they will run `scripts/pipeline.sh` and read each stage's output, break the register parser on purpose and run it again to show which stage notices, and run the flag-off and flag-on journeys. For guided practice, classify four risks of your choice as unit, integration or end-to-end checks and say what each check cannot show, then read the directory policy table in [Section 13.2](#132-where-our-code-meets-the-outside-integration-and-contract-tests) and predict the outcome for a response the table does not list.
 
 **What you must do: the book's project (run, trace and diagnose; nothing to rebuild)**
 
 - **B1. Run the pipeline.** Run `scripts/pipeline.sh`, or the five Maven commands in it. Record each stage, the number of tests it ran and its time. Say what a failure in each stage would mean.
 - **B2. Trace three acceptance examples.** Choose AC8 or AC9 (the window boundary), AC10 (the operational failure) and AC12 (the flag). For each, name the test, the production class that decides the outcome and the observable result, and say which stage runs it.
 - **B3. Make a test bite.** In a scratch copy, introduce one fault into `FileApprovalSource` or `HttpLegacyDirectoryClient`. Predict which stage fails first, run the pipeline, and compare. Restore the original.
-- **B4. Complete the evidence table.** Fill in a table for the whole change in the form of Section 13.1: the risk, the check that covers it, the test's name and what that check cannot show. Mark at least one risk that nothing here covers.
+- **B4. Complete the evidence table.** Fill in a table for the whole change in the form of [Section 13.1](#131-what-can-go-wrong-at-a-boundary-risks-and-test-scope): the risk, the check that covers it, the test's name and what that check cannot show. Mark at least one risk that nothing here covers.
 
 **What you must do: your team's project (your Milestone 4 evidence)**
 
@@ -369,12 +369,12 @@ If your instructor demonstrates the task, they will run `scripts/pipeline.sh` an
 - **T2. Test one genuine boundary.** Choose a boundary in your project (a file, a service, a store) and test it without replacing it: a real temporary file, a local stub service or a throw-away database. Cover at least one failure case.
 - **T3. Protect the old behaviour and both flag settings.** Run your existing suite, disclose any test setup you had to change, and add tests for the flag on and off.
 - **T4. Build and read a pipeline.** Configure at least three stages (for example compile and unit, integration, and a smoke or end-to-end stage). Capture one observed run and one failing run, and read the failing one: first failing stage, first failing test, and why earlier stages could not have caught it.
-- **T5. Prepare the Milestone 4 evidence.** Record a flag removal plan and a rollback step, run your demonstration, write the retrospective with one next action, and complete the eight items of Section 13.8, marking each as complete or a gap.
+- **T5. Prepare the Milestone 4 evidence.** Record a flag removal plan and a rollback step, run your demonstration, write the retrospective with one next action, and complete the eight items of [Section 13.8](#138-preparing-the-milestone-4-evidence), marking each as complete or a gap.
 
 **If you want more (the book's project)**
 
 - **B5. Deliver and roll back.** Run `scripts/simulate-release.sh` twice with different `RELEASE_LABEL` values, then `rollback`, and record which release is current after each step.
-- **B6. AI activity.** Complete the Section 13.9 activity.
+- **B6. AI activity.** Complete the [Section 13.9](#139-an-integration-test-that-mocks-its-boundary-judging-an-ai-proposal) activity.
 - **B7. Break a boundary on purpose.** Make the directory timeout twenty seconds in a scratch copy and run the slow-provider test, then explain what the test shows and why a pipeline that waits this long is itself a problem.
 
 What you should end up with is: B1 to B4 as described; for your team's project, the implemented change with its acceptance examples, the boundary tests, the pipeline output (one passing and one failing), the delivery and rollback record, the flag evidence, and the Milestone 4 checklist. A pull request is a good vehicle where your course workflow permits it.
@@ -416,7 +416,7 @@ An ML model-serving team adds a rule: only approved model versions may be served
 
 A change is only as safe as the checks at the places where our code meets something else. Test the real file and a controlled service without replacing them, write down what happens when they fail, order the checks in a pipeline from cheap to broad, release behind a flag that defaults to off, and say what a rollback cannot undo. A green pipeline is evidence about the checks it contains and nothing more.
 
-The visiting-researcher change is implemented and verified, with two unresolved items still named: SD-11-1, which a visitor's late fine now exposes, and SD-12, the count rule. Chapter 14 reviews how the design accommodated the change, prepares the handover and decides the flag's removal.
+The visiting-researcher change is implemented and verified, with two unresolved items still named: SD-11-1, which a visitor's late fine now exposes, and SD-12, the count rule. [Chapter 14]({{< relref "chapter-14" >}}) reviews how the design accommodated the change, prepares the handover and decides the flag's removal.
 
 ## Sources and further reading
 
@@ -431,8 +431,8 @@ Online sources 1–9, 13 and 14 were opened on 13 October 2026. The code, the st
 7. Maven, [Using JUnit 5 Platform in Surefire](https://maven.apache.org/surefire/maven-surefire-plugin/examples/junit-platform.html). The `groups` and `excludedGroups` parameters. The command-line properties `-Dgroups` and `-DexcludedGroups` are not documented on that page; they were checked by running them.
 8. Oracle, [HttpRequest.Builder (Java SE 17)](https://docs.oracle.com/en/java/javase/17/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html). The request timeout and the `HttpTimeoutException`. The page says the response must be received within the timeout and does not say whether a stalled body is covered.
 9. Oracle, [com.sun.net.httpserver (Java SE 17)](https://docs.oracle.com/en/java/javase/17/docs/api/jdk.httpserver/com/sun/net/httpserver/package-summary.html). A simple high-level API for building embedded HTTP servers; the page does not call it a production server.
-10. JUnit, [User Guide 5.13.4](https://docs.junit.org/5.13.4/user-guide/). `@Tag` and `@TempDir`. This book treats JUnit tests in Chapter 7 and the use of test tags in Section 13.4.
-11. Martin, R. C., *Agile Software Development: Principles, Patterns, and Practices.* Prentice Hall, 2002. The module's required text; the descriptor lists the Week 12 reading as “Martin (2002): Testing (review)”. This book treats testing in Chapter 7 and integration and end-to-end testing in Sections 13.1 to 13.3.
-12. Humble, J. and Farley, D., *Continuous Delivery.* Addison-Wesley, 2010. The module's recommended reading for Week 12 (selected chapters). This chapter treats pipelines, delivery and deployment in Sections 13.4 and 13.5.
+10. JUnit, [User Guide 5.13.4](https://docs.junit.org/5.13.4/user-guide/). `@Tag` and `@TempDir`. This book treats JUnit tests in [Chapter 7]({{< relref "chapter-07" >}}) and the use of test tags in [Section 13.4](#134-pipeline-stages-and-quality-gates).
+11. Martin, R. C., *Agile Software Development: Principles, Patterns, and Practices.* Prentice Hall, 2002. The module's required text; the descriptor lists the Week 12 reading as “Martin (2002): Testing (review)”. This book treats testing in [Chapter 7]({{< relref "chapter-07" >}}) and integration and end-to-end testing in [Sections 13.1 to 13.3](#131-what-can-go-wrong-at-a-boundary-risks-and-test-scope).
+12. Humble, J. and Farley, D., *Continuous Delivery.* Addison-Wesley, 2010. The module's recommended reading for Week 12 (selected chapters). This chapter treats pipelines, delivery and deployment in [Sections 13.4 and 13.5](#134-pipeline-stages-and-quality-gates).
 13. Oracle, [HttpClient (Java SE 17)](https://docs.oracle.com/en/java/javase/17/docs/api/java.net.http/java/net/http/HttpClient.html). The futures returned by `sendAsync` are cancelable and cancelling attempts to cancel the exchange, but is not guaranteed to be prompt or to take effect.
 14. Oracle, [CompletableFuture (Java SE 17)](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/concurrent/CompletableFuture.html). `get` with a timeout throws `TimeoutException` without cancelling the future; `cancel` completes it with a `CancellationException`.
