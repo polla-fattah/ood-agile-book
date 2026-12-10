@@ -13,13 +13,24 @@ Picture the equipment officer trying a first small reservation application. It c
 
 They open `ReservationCoordinator` and find one method that counts reservations, applies a borrowing rule, searches for date conflicts, creates a record and assembles the confirmation text. Which lines can they change safely? Why does the conflict check concern an equipment item when the count concerns a borrower? Could somebody outside the class empty the list of stored reservations?
 
-Knowing how to declare a class does not answer any of that. These are questions about design: which responsibilities belong together, which state a class must protect, and how much other code should be allowed to know. This chapter answers them through a small system you can run. You will assign responsibilities to objects and explain the state each one protects, and you will see why private fields and getters are not the same thing as encapsulation. You will diagnose cohesion and coupling from concrete change scenarios, weigh composition against inheritance, and learn to read, draw and check a small UML class diagram so that it matches the code. You will finish by making one behaviour-preserving improvement and presenting it as a reviewed Git change.
+Knowing how to declare a class does not answer any of that. These are questions about design: which responsibilities belong together, which state a class must protect, and how much other code should be allowed to know. This chapter answers them through a small system you can run. By the end you should be able to:
+
+- assign responsibilities to objects and explain the state each one protects;
+- see why private fields and getters are not the same thing as encapsulation;
+- diagnose cohesion and coupling from concrete change scenarios;
+- weigh composition against inheritance;
+- read, draw and check a small UML class diagram so that it matches the code;
+- make one behaviour-preserving improvement and present it as a reviewed Git change.
 
 The chapter corresponds to **Week 1** and supports LO1 and LO6. It builds on Chapter 1's reservation rule, so you should be comfortable tracing conditions, calling methods and explaining a returned value; Java's official class tutorial [1] and Appendix A are there if you need to revise syntax. The examples use a Java 17 language and API baseline with no preview features or external dependencies, and you need a JDK to compile them. JUnit, Maven and automated CI are not prerequisites for this first design exercise; they arrive with the later work that needs them, and Appendix B records the toolchain and commands for the whole book.
 
 You start from the Chapter 2 starter in the companion file, and you finish with the same code after the confirmation extraction. That finished version is where the running project picks up in later chapters. The fault demonstrations and the notation examples in Section 2.6 are separate teaching material and do not join the project. The companion holds every complete source file, a starting version, the completed refactoring, the checks and suggested answers: use its starting listings and execution instructions first, and look at the solutions only after you have attempted the activity. Java excerpts in this chapter are labelled where they leave out surrounding code.
 
-Read Sections 2.1 to 2.9 as the core, and give the most time to Section 2.6 on UML class diagrams, because that is the notation the midterm assesses. The module's Week 1 reading is Martin [10], the Part I introduction and the object-oriented design fundamentals, with Sections 2.1 to 2.5 as its practical counterpart; use the Moodle links for the exact pages. What you must do is the Section 2.8 AI activity and Parts A to D of the practical activity in Section 2.10: the annotated diagram and scenario model, the responsibility diagnosis, the checked extraction commit with its review, and your team's issue board and branch policy. Parts A to C run on the book's project, and Part D concerns your team's project. If you want more, try the investigation at the end of Section 2.10, then the questions and the transfer challenge in Section 2.11.
+| Reading | Doing |
+|---|---|
+| Sections 2.1 to 2.9 are the core. Give the most time to Section 2.6 on UML class diagrams, the notation the midterm assesses. | Section 2.8, the AI activity. |
+| Martin [10], the Part I introduction and the object-oriented design fundamentals (Week 1; exact pages on Moodle). Sections 2.1 to 2.5 are its practical counterpart. | Section 2.10, Parts A to D. Parts A to C use the book's project; Part D uses your team's project. |
+| Java's class tutorial [1] and Appendix A, if you need to revise syntax. | Optional: the investigation at the end of Section 2.10, then the questions and transfer challenge in Section 2.11. |
 
 ## 2.1 Objects: their knowledge, behaviour and identity
 
@@ -244,7 +255,7 @@ classDiagram
     Reservation "0..*" --> "1" LoanPeriod : refers to
 ```
 
-**Figure 2.1.** Selected classes and navigable associations for one coordinator's records. The displayed multiplicities describe this teaching model. The Java types do not prevent a caller from holding additional references to the same immutable objects.
+**Figure 2.1.** Selected classes and navigable associations for one coordinator's records. An arrowhead marks the class that holds the reference: the coordinator holds its rules and its reservations, and each reservation holds its period. The displayed multiplicities describe this teaching model. The Java types do not prevent a caller from holding additional references to the same immutable objects.
 
 Each box is a class and has up to three compartments. The top holds the class name. The middle holds the **attributes**, the data the class keeps. The bottom holds the **operations**, the methods other code can call. A label in double angle brackets above the name, such as `<<interface>>`, says what kind of class the box is.
 
@@ -269,7 +280,7 @@ public final class LoanPeriod {
 | `-LocalDate start` | `private final LocalDate start;` | A private attribute called `start` whose type is `LocalDate` |
 | `+overlaps(LoanPeriod other) boolean` | `public boolean overlaps(LoanPeriod other)` | A public operation that takes a `LoanPeriod` called `other` and returns a `boolean` |
 
-A `+` marks a public member and a `-` a private one. These diagrams put the type before the name, as Java does, and an operation's return type after its parameter list.
+A `+` marks a public member and a `-` a private one. An attribute puts its type before its name, as Java does (`-LocalDate start`). An operation puts its return type after its parameter list (`+overlaps(LoanPeriod other) boolean`). That is the reverse of Java's order, so check the order when you move between the two.
 
 Notice what the box leaves out. The constructor and the two accessors `start()` and `endExclusive()` exist in the code but not in the box, because the explanation does not need them. You can trust a diagram for what it shows. You cannot assume that what it omits does not exist.
 
@@ -500,7 +511,8 @@ git diff
 git diff --staged
 ```
 
-The first reports the state of your files. The second normally shows tracked changes that are not yet staged, and the third shows staged changes against the current commit [8]. One trap: an empty `git diff` after staging does not mean there is nothing to commit, and untracked files need a look in `git status` as well.
+The first reports the state of your files. The second normally shows tracked changes that are not yet staged, and the third shows staged changes against the current commit [8].
+One trap: once you stage a change, `git diff` goes quiet, because the change now sits in the staging area. Use `git diff --staged` to see what the next commit will contain. Files Git does not yet track appear only in `git status`.
 
 Appendix B collects the Git commands and the pull-request routine used in this book (B.8). The Pro Git readings [6][7] and the commands above are all you need for this chapter.
 
@@ -514,7 +526,7 @@ Keep this refactoring on its own. Changing limits, renaming identifiers or touch
 
 Chapter 15 gathers the AI workflows that recur in this book, but this activity is complete on its own and the table below gives you its ground rules.
 
-| | For this activity |
+| Item | For this activity |
 |---|---|
 | Your goal | Compare an explanation of the coordinator with its actual control flow, state changes and side effects |
 | You start with | The complete starting `ReservationCoordinator` and its collaborators from the companion |
@@ -610,7 +622,7 @@ If you want to go further, try this investigation. In a temporary copy, replace 
 
 A university room-booking coordinator stores bookings, checks room conflicts and builds confirmation text. Its users now ask for a wording change and nothing else.
 
-Propose a responsibility diagram with at most four domain or application classes. State a period convention, name the state that callers must not modify directly, and describe one small behaviour-preserving improvement. Give two before-and-after observations you would need to accept it, a brief review description and one remaining limitation. You need no new inheritance hierarchy or pattern.
+Propose a responsibility diagram with at most four domain or application classes. State a period convention, name the state that callers must not modify directly, and describe one small behaviour-preserving improvement. Name two observations, one taken before the change and one after it, that would show the behaviour is unchanged. Then write a brief review description and state one remaining limitation. You need no new inheritance hierarchy or pattern.
 
 ## What to take away, and what comes next
 
