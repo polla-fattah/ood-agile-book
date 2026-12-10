@@ -11,13 +11,28 @@ The equipment officer asks for a different confirmation layout. In the same week
 
 The code certainly looks more elaborate. But the team has not yet answered the questions that matter. Which parts of this program change for different reasons? Which behaviour is meant to vary? What may existing callers keep relying on? And how will anyone tell an internal improvement from a new feature?
 
-Three old principles help with those questions: the **Single Responsibility Principle (SRP)**, the **Open–Closed Principle (OCP)** and the **Liskov Substitution Principle (LSP)**. Treat them as ways to reason about change and about contracts, not as a checklist to satisfy; a design is not better merely because it has more classes, interfaces or principle names in it. In this chapter you will learn to find the independent reasons a class has to change, to apply SRP to separate one responsibility and weigh the cost of the new boundary, and to justify an extension point for a variation you have actually observed, without pretending that existing code must never change. You will describe a behavioural contract and diagnose a subtype that breaks what its clients expect. And you will make a small, protected refactoring, show that it is not a feature change, and report the evidence.
+Three old principles help with those questions: the **Single Responsibility Principle (SRP)**, the **Open–Closed Principle (OCP)** and the **Liskov Substitution Principle (LSP)**. Treat them as ways to reason about change and about contracts, not as a checklist to satisfy; a design is not better merely because it has more classes, interfaces or principle names in it. By the end of this chapter you should be able to:
+
+- find the independent reasons a class has to change;
+- apply **SRP** to separate one responsibility, and weigh the cost of the new boundary;
+- justify an extension point (**OCP**) for a variation you have actually observed, without pretending that existing code must never change;
+- describe a behavioural contract, and diagnose a subtype that breaks what its clients expect (**LSP**);
+- make a small, protected refactoring, show that it is not a feature change, and report the evidence.
+
+> **Reviewer note (Chapter 5 review):** the learning outcomes were one long sentence of about 90 words. As a list they can be checked off one by one, and each principle's name stands next to the skill it supports.
 
 This is the first SOLID chapter. It sits in Week 4, supports LO1 and LO4 and the formative smell analysis, and does not change the module's assessment arrangements. Chapter 6 covers interface segregation, dependency direction and injection, Chapter 7 develops testing practice, and Chapter 11 gives a systematic treatment of smells and legacy refactoring. The Week 4 readings are the SRP, OCP and LSP chapters of Martin [6] and “Bad Smells in Code” from Fowler [7].
 
-You start from Chapter 4's Java 17 reservation starter, its 34 regression checks and its five acceptance example groups. The availability enquiry (US-02) is still planned. The staff rule in this chapter is a small variation that the book introduces for teaching: it does not mean US-02 is done, and it is not an approved university policy. The companion holds complete listings, intermediate versions, commands, model answers, teaching notes and verification results. Follow the two stages separately: **A, extract formatting without changing existing behaviour; B, add the documented staff variation while preserving the old student entry point.**
+You start from Chapter 4's Java 17 reservation starter, its 34 regression checks and its five acceptance example groups. The availability enquiry (US-02, the user story that lets an officer ask whether an item is free for a period) is still planned. The staff rule in this chapter is a small variation that the book introduces for teaching: it does not mean US-02 is done, and it is not an approved university policy. The companion holds complete listings, intermediate versions, commands, model answers, teaching notes and verification results. Follow the two stages separately: **A, extract formatting without changing existing behaviour; B, add the documented staff variation while preserving the old student entry point.**
 
-Sections 5.1 to 5.7 are the core reading. What you must do is steps 1 to 8 of the practical activity in Section 5.10, including the review in step 6 (with another person, or labelled honestly as a solo self-review). Steps 1 to 7 run on the book's project and step 8 applies the diagnosis to your team's project. The Week 4 lab uses a static-analysis tool, PMD (version 7.28.0 in this edition), which needs a one-time download described in Section 5.1, and comparing its findings with your own reading is part of the lab. If you want more, try the AI activity in Section 5.8, the extension at the end of Section 5.10, the questions in Section 5.11 and the transfer challenge in Section 5.12.
+| | Sections | What you need to do |
+|---|---|---|
+| **Core reading** | 5.1 to 5.7 | Read and understand; 5.1 includes the PMD lab set-up |
+| **Required practice** | 5.10 steps 1–7 (book's project), step 8 (your team's project) | All eight steps, including the review in step 6, with another person or labelled honestly as a solo self-review |
+| **Lab tool** | 5.1 | PMD 7.28.0, a static-analysis tool that needs a one-time download; comparing its findings with your own reading is part of the lab |
+| **Optional** | 5.8; the extension at the end of 5.10; 5.11; 5.12 | AI activity, scratch-copy experiments, questions and transfer challenge |
+
+> **Reviewer note:** this was one paragraph mixing section numbers, step numbers, two projects and a tool download. The table separates *what to read* from *what to do*, so a student can see the required work at a glance. The paragraph above also now says in a few words what US-02 is, because this chapter never defined it.
 
 ## 5.1 Why would this code change? Change pressure on the service
 
@@ -50,6 +65,21 @@ For the worked example, adopt this **illustrative requirement, invented for this
 
 A successful student request may therefore create the third active reservation; a successful staff request may create the fifth. Both policies reject negative counts and nonpositive durations. They decide only count and duration. Both still require a valid period and no overlapping reservation for the same item.
 
+The cases that matter most sit at the edges of each range, because that is where an off-by-one mistake (`<` written for `<=`) shows up. These are the boundary cases the companion's checks use:
+
+| Policy | Existing active reservations | Requested days | Result | Why |
+|---|---|---|---|---|
+| Student | 2 | 7 | Accepted | Both values at the upper limit |
+| Student | 3 | 7 | Rejected | One reservation too many |
+| Student | 0 | 8 | Rejected | One day too long |
+| Staff | 4 | 14 | Accepted | Both values at the upper limit |
+| Staff | 5 | 14 | Rejected | One reservation too many |
+| Staff | 0 | 15 | Rejected | One day too long |
+| Either | -1 | 1 | Rejected | Negative count |
+| Either | 0 | 0 | Rejected | Nonpositive duration |
+
+> **Reviewer note:** the rule was given only as ranges. “0, 1 or 2 existing reservations” is easy to misread as “at most two reservations in total”. Worked boundary cases remove that ambiguity, and they are the same cases students will meet again in the checks in Section 5.6. All values are taken from `Chapter05Checks` in the companion file.
+
 This is a feature change. A staff request for fourteen days can now succeed where the existing four-argument operation would reject it. Moving the existing formatter is a refactoring only if its observable results remain the same. Combining those changes in one unexplained edit would make failures harder to interpret.
 
 In the new example the caller supplies the category, and we trust the caller to do so. Nothing here authenticates staff status, persists a borrower profile or infers a category from an identifier. Passing `STAFF` is not proof that a person is staff. A production boundary would need an authoritative source for the category before accepting such a claim. That is part of the scope of this example, and not an implementation task that we silently completed by adding an enum.
@@ -58,7 +88,9 @@ In the new example the caller supplies the category, and we trust the caller to 
 
 Stage A succeeds when the formatting responsibility has moved and existing outputs, exceptions, state changes and signatures remain compatible for existing callers. Stage B succeeds when the explicit category operation implements the new table while the old operation continues to mean student borrowing.
 
-All stored records still count as active. Storage remains in memory, calls remain sequential and intervals remain half-open. No cancellation, return processing, catalogue, email delivery or availability enquiry is added. Those boundaries stop a design exercise from turning by accident into an expansion of the system that nobody could review.
+All stored records still count as active. Storage remains in memory, calls remain sequential and intervals remain half-open: a `LoanPeriod` includes its start day but not its end day, so `[20 Oct, 22 Oct)` and `[22 Oct, 23 Oct)` are adjacent and do not overlap.
+
+> **Reviewer note:** “half-open” is used here without a reminder of what it means, and the reader only meets “exclusive end” later, in Section 5.4. One clause and an example make the term usable at this point. No cancellation, return processing, catalogue, email delivery or availability enquiry is added. Those boundaries stop a design exercise from turning by accident into an expansion of the system that nobody could review.
 
 ### Evidence from three sources: compiler, reading, analyser
 
@@ -123,6 +155,23 @@ Suppose the coordinator's method stays short because it hands work to twenty tin
 
 For Stage A, move the confirmation construction into `ConfirmationFormatter`. Its input is the immutable `Reservation` that has already been accepted. Its output is a string. It does not approve a request, add a record or send a message.
 
+```java
+public final class ConfirmationFormatter {
+    public String format(Reservation reservation) {
+        Objects.requireNonNull(reservation, "reservation");
+        return "Confirmed: " + reservation.id()
+                + " for " + reservation.borrowerId()
+                + " on " + reservation.itemId()
+                + " [" + reservation.period().start()
+                + ", " + reservation.period().endExclusive() + ").";
+    }
+}
+```
+
+The string expression is the one from the old private `confirmationFor` method, copied character for character. That is what makes this step a refactoring: the same reservation produces the same text.
+
+> **Reviewer note:** the section described the new class but showed only the coordinator's two-line call. The whole class is eleven lines, and seeing it makes the three claims in the paragraph above (one input, one output, no authority over reservations) checkable at a glance. The listing is copied from the companion file, Section 4.1.
+
 The coordinator's final step becomes:
 
 ```java
@@ -134,7 +183,9 @@ This keeps the existing order. Formatting is still done after the reservation is
 
 Passing one coherent reservation object saves us from copying the formatting logic's inputs into a long list of unrelated arguments, because the object already carries the identifier, borrower, item and period. The formatter must not be handed the coordinator's mutable list just because it could find the same data there. That would give presentation access to storage decisions it has no need for.
 
-The original private method was already a useful seam. A separate class now gives a formatting change a named home, and lets us examine it directly without running a reservation scenario. The price is another file, another object and another call to follow. If the formatting were a stable one-line expression with no change pressure of its own, keeping the private method could be a sensible decision.
+The original private method was already a useful seam: a place where you can change what the program does without editing the code at that place (Chapter 11 returns to seams in Section 11.4). A separate class now gives a formatting change a named home, and lets us examine it directly without running a reservation scenario. The price is another file, another object and another call to follow. If the formatting were a stable one-line expression with no change pressure of its own, keeping the private method could be a sensible decision.
+
+> **Reviewer note:** “seam” is first defined in Chapter 11 and the Appendix D glossary, six chapters later. The definition added here uses the glossary's own wording, so the term means the same thing in both places.
 
 ### What stays together, and why
 
@@ -172,6 +223,33 @@ An interface gives the client a common type. A class declares `implements Borrow
 
 `ReservationRules` keeps its existing student predicate and implements the interface. `StaffReservationRules` implements the new staff predicate. The coordinator obtains a policy and asks it the same question each time. Overlap detection and storage are not copied into separate student and staff coordinators.
 
+```java
+public final class ReservationRules implements BorrowingPolicy {
+    @Override
+    public boolean mayRequest(int activeReservations, int requestedDays) {
+        return activeReservations >= 0
+                && activeReservations < 3
+                && requestedDays >= 1
+                && requestedDays <= 7;
+    }
+}
+
+/** Illustrative teaching policy, not an approved institutional rule. */
+public final class StaffReservationRules implements BorrowingPolicy {
+    @Override
+    public boolean mayRequest(int activeReservations, int requestedDays) {
+        return activeReservations >= 0
+                && activeReservations < 5
+                && requestedDays >= 1
+                && requestedDays <= 14;
+    }
+}
+```
+
+The two classes are siblings: each implements `BorrowingPolicy`, and neither extends the other. The only change to `ReservationRules` is the `implements` clause and the `@Override` annotation; its predicate is the one from Chapter 4.
+
+> **Reviewer note:** the section named both policies but showed neither. Side by side, the student can see that they differ only in two constants, which is exactly the observation that the subsection “Would something simpler do?” asks them to weigh. The listings are copied from the companion file, Sections 5.2 and 5.3.
+
 ### Keeping the old entry point working
 
 The completed coordinator keeps:
@@ -182,6 +260,27 @@ reserve(borrowerId, itemId, start, requestedDays)
 
 It hands over to a new overload that uses `BorrowerCategory.STUDENT`. The new overload also accepts an explicit category. Existing code therefore still compiles and keeps its student meaning, and you have to call the new form explicitly to choose staff behaviour.
 
+```java
+public String reserve(String borrowerId, String itemId,
+                      LocalDate start, int requestedDays) {
+    return reserve(borrowerId, itemId, start, requestedDays, BorrowerCategory.STUDENT);
+}
+
+public String reserve(String borrowerId, String itemId, LocalDate start,
+                      int requestedDays, BorrowerCategory category) {
+    Objects.requireNonNull(category, "category");
+    // ... the same validation, count, overlap and storage steps as before, except:
+    if (!policyFor(category).mayRequest(activeCount, requestedDays)) {
+        return "Rejected: borrower limit or duration.";
+    }
+    // ...
+}
+```
+
+An **overload** is a second method with the same name and a different parameter list; Java chooses between them by the arguments at the call site. The old four-argument method now contains a single line, so it cannot drift away from the new one.
+
+> **Reviewer note:** “It hands over to a new overload” was the key compatibility idea of Stage B, but the reader had to picture it. The delegation is one line of code, and showing it makes the claim “existing code keeps its student meaning” visible. The excerpt is shortened from the companion's `after/ReservationCoordinator.java` (Section 5.5); the omitted lines are unchanged from Stage A.
+
 Do not infer staff status from `borrowerId.startsWith("S")`. That would hide a new rule about identity in a convenient string convention. The synthetic identifier S1 in the demonstration is just a label, and the category argument is what selects the policy.
 
 Every record for the same borrower identifier counts toward the active total, whichever overload created it. The implementation does not keep separate student and staff buckets, and it does not remember a borrower's category. If a caller supplies inconsistent categories, each request applies the category it was given to all of that borrower's existing records. This limitation comes from how the example is set up, and it is not a model of how a real system would authorise changes of category.
@@ -189,6 +288,22 @@ Every record for the same borrower identifier counts toward the active total, wh
 ### The selector that is still there
 
 The example keeps a small `switch` inside the coordinator to choose between the student and staff policies that it creates itself. Adding another enum category would still mean updating that selector, so the coordinator is not completely closed to new categories.
+
+```java
+private final BorrowingPolicy studentPolicy = new ReservationRules();
+private final BorrowingPolicy staffPolicy = new StaffReservationRules();
+
+private BorrowingPolicy policyFor(BorrowerCategory category) {
+    return switch (category) {
+        case STUDENT -> studentPolicy;
+        case STAFF -> staffPolicy;
+    };
+}
+```
+
+The two `new` expressions and the two `case` arms are the code that is still open to change. A third category would add a field, an arm and an enum constant here, but would not touch the reservation algorithm.
+
+> **Reviewer note:** the honest point of this subsection is “here is the part that is not closed”. Pointing at the exact lines makes the OCP limitation concrete, and it shows students what Chapter 6 will later move outward. The listing is copied from the companion file, Section 5.5.
 
 The narrower improvement is that the reservation algorithm hands the varying rule to a policy. A change to the staff duration limit belongs in the staff policy, while overlap and storage stay as they are. The selector shows a decision about composition that Chapter 6 can move outwards when it discusses dependency injection. This deliberate middle step is easier to explain than pretending we need a factory framework for two rules.
 
@@ -286,13 +401,71 @@ history.add(-2);
 
 It then expects `[5, -2]`. Now suppose someone writes `PositiveOnlyHistory extends IntHistory`, overriding `add` so that it throws when the value is zero or negative. It compiles, but the original client now fails on `-2`.
 
+```java
+// Contract: accept any int, append it once, and preserve earlier values in order.
+static class IntHistory {
+    private final List<Integer> values = new ArrayList<>();
+
+    public void add(int value) { values.add(value); }
+    public List<Integer> values() { return List.copyOf(values); }
+}
+
+// INTENTIONALLY INVALID SUBTYPE: strengthens the precondition of add.
+static final class PositiveOnlyHistory extends IntHistory {
+    @Override
+    public void add(int value) {
+        if (value <= 0) throw new IllegalArgumentException("Positive values only.");
+        super.add(value);
+    }
+}
+```
+
+Trace the same client through each type:
+
+| Call | Handed an `IntHistory` | Handed a `PositiveOnlyHistory` |
+|---|---|---|
+| `add(5)` | Values are `[5]` | Values are `[5]` |
+| `add(-2)` | Values are `[5, -2]` | Throws `IllegalArgumentException` |
+| Client's check for `[5, -2]` | Passes | Never reached |
+
+The client did nothing wrong. Only the object it was handed changed.
+
+> **Reviewer note:** this is the chapter's only runnable LSP example, but the text showed two lines of the client and described the subclass in words. The listing (copied from the companion file, Section 6.1) and the call-by-call trace let students see the failure happen, which is the evidence the next paragraph says a review needs.
+
 The subtype has strengthened the input requirement. That extra restriction may make sense for some other domain object, but it breaks the contract of this supertype. Calling the exception “validation” does not repair the substitution. The key evidence is the valid supertype client and the changed observable result.
 
-A second faulty variant might accept `-2` but ignore it. That avoids the exception while weakening the guarantee that every value is appended. A third might erase earlier entries whenever a new value arrives, which breaks the promise to preserve history. These are different failures, even though all of them can share the same `void add(int)` signature.
+A second faulty variant might accept `-2` but ignore it. That avoids the exception while weakening the guarantee that every value is appended. A third might erase earlier entries whenever a new value arrives, which breaks the promise to preserve history. These are different failures, even though all of them can share the same `void add(int)` signature:
+
+| What the subtype does with `add(-2)` | Promise it breaks | In contract terms |
+|---|---|---|
+| Throws an exception | Accept any `int` | Requires more from the caller (stronger precondition) |
+| Silently ignores the value | Append it once | Guarantees less afterwards (weaker postcondition) |
+| Erases earlier entries, then appends | Keep earlier entries in order | Breaks a property of valid state (invariant or history) |
+
+A short way to remember the rule: a subtype may **require no more** and must **promise no less** than the type it replaces.
+
+> **Reviewer note:** the three variants map one-to-one onto the review questions listed at the start of this section, but the paragraph left the student to make that link. The table makes it, and the one-line rule gives students something to carry into Question 6 and the transfer challenge.
 
 ### Repairing the relationship
 
 One repair is to keep `IntHistory` accepting every integer, and to add a separate `PositiveHistory` type with an `addPositive` method. That method openly requires a positive value. It may hand storage to an internal `IntHistory`, but it does not present itself as a substitute for the broader type.
+
+```java
+// Separate type with an honest, narrower contract; not an IntHistory subtype.
+static final class PositiveHistory {
+    private final IntHistory entries = new IntHistory();
+
+    public void addPositive(int value) {
+        if (value <= 0) throw new IllegalArgumentException("Positive values only.");
+        entries.add(value);
+    }
+    public List<Integer> values() { return entries.values(); }
+}
+```
+
+This is **composition**: `PositiveHistory` *has* an `IntHistory` and uses it, instead of *being* one. Because it does not extend `IntHistory`, no client can pass it where an `IntHistory` is expected, so no client can be surprised by it.
+
+> **Reviewer note:** without code, “composition” and “inheritance” can sound like two words for the same thing. The listing (copied from the companion file, Section 6.1) makes the difference visible in one line: `private final IntHistory entries` instead of `extends IntHistory`.
 
 Composition alone is not a magic guarantee. If `PositiveHistory` still claimed to implement an interface that promises to accept every integer, the conflict would remain. The repair works because the public contract and the type relationship it advertises now agree.
 
@@ -325,11 +498,13 @@ The companion supplies the starting, extracted and extended coordinator versions
 
 ### Reading the checks alongside the change
 
-The original exact confirmation assertions protect punctuation, identifiers and date formatting. Overlap, adjacency and count checks protect the reservation algorithm. Snapshot checks protect observation of stored state. These existing checks should remain unchanged through Stage A and the compatibility portion of Stage B.
+The original exact confirmation assertions protect punctuation, identifiers and date formatting. Overlap, adjacency and count checks protect the reservation algorithm. Snapshot checks protect observation of stored state: a check copies `reservations()` before a request, makes the request, and asserts that the list afterwards is equal to the copy, so a rejection that quietly stored a record would fail. These existing checks should remain unchanged through Stage A and the compatibility portion of Stage B.
 
 Stage B adds checks for staff's accepted fifth reservation, rejected sixth, accepted fourteen-day duration and rejected fifteen-day duration. Cross-category scenarios show that a staff booking still blocks an overlapping student request. Another check confirms that the original overload still rejects a student's eight-day request.
 
-The query tests AQ-01–AQ-05 from earlier planning are not part of this result: no availability API has been implemented. State the new checks' scope accurately. The existence of a `BorrowingPolicy` does not fulfil every backlog item involving equipment.
+The availability-query examples AQ-01–AQ-05, planned in Chapter 4 for US-02 (for example, AQ-01: an empty coordinator reports an item available), are not part of this result: no availability API has been implemented. State the new checks' scope accurately. The existence of a `BorrowingPolicy` does not fulfil every backlog item involving equipment.
+
+> **Reviewer note:** two terms in this subsection were used without explanation. “Snapshot checks” now says what the check does, in the same way as `Chapter05Checks` in the companion file. “AQ-01–AQ-05 from earlier planning” now says what they are and where they come from (Chapter 4), with one example, so a student does not have to search earlier chapters to follow the sentence.
 
 ### When a check fails, diagnose before editing
 
@@ -401,11 +576,13 @@ If you use a live AI service, give it only the synthetic source and the stated r
 | Same signature means safe subtype | `PositiveOnlyHistory.add(-2)` rejects valid base input | Evaluate the behavioural contract |
 | Any different policy result violates LSP | Student and staff intentionally have different limits | Compare with the shared contract, not a stronger concrete policy |
 | Better wording is part of a refactoring | “Reserved” breaks the preserved confirmation result | Separate the presentation feature from extraction |
-| A passed LSP demo validates the subtype | The harness may have successfully detected a violation | State what the demonstration actually observed |
+| A passed LSP demo validates the subtype | The demo “passes” when it *catches* the invalid subtype failing; a green result means the violation was found, not that the subtype is safe | State what the demonstration actually observed |
 | A category parameter verifies authority | A caller can supply `STAFF` without proving identity | Label the trusted-caller boundary |
 | More interfaces mean better design | Unused variations add navigation and decisions | Relate every boundary to a concrete need |
 | Switch on every analyser rule | Dozens of low-value findings hide the one that matters | Choose a small rule set for a stated purpose and record why |
 | Read a finding that did not change as a failed refactoring | A tool measures one thing, such as branching; a refactoring may change another | Say what the tool measures and what the change targeted |
+
+> **Reviewer note:** the sixth row was hard to parse on first reading (“may have successfully detected a violation”). It now says plainly why a passing demonstration is not evidence that the subtype is safe, which matches the explanation in Section 5.6.
 
 ## 5.10 Try it yourself: a protected design change
 
@@ -443,6 +620,10 @@ If you want more, work in a scratch copy of the Stage B code. Extract two privat
 
 5. A policy implements the right Java signature but throws for a negative active count and increments an internal request counter on every call. Compare it with this chapter's policy contract. What evidence would expose each problem?
 6. A developer subclasses a history that promises to append every integer. The subclass silently ignores negative numbers rather than throwing. Explain why avoiding an exception does not make the subtype safe, and propose an honest repair.
+
+Model answers to questions 1–6 are in the companion file, Section 9. Write your own answer first.
+
+> **Reviewer note:** the chapter gave no hint that answers exist. Pointing to them, after an attempt, supports self-study without giving the answer away.
 
 ## 5.12 A different setting: the transfer challenge
 

@@ -89,11 +89,12 @@ By the end of this chapter, you should be able to:
 
 ## How to Use This Chapter
 
-* **Core reading:** Sections 5.1 to 5.7.
-* **What you must do:** steps 1 to 8 of Section 5.10, including the review in step 6 (with another person, or labelled a solo self-review).
-  * Steps 1 to 7: the book's project. Step 8: your team's project.
-* The lab uses **PMD 7.28.0**, which needs a **one-time download** (described in 5.1).
-* **If you want more:** the AI activity, the extension in 5.10, the questions and the transfer challenge.
+| | Sections | What you need to do |
+|---|---|---|
+| **Core reading** | 5.1 to 5.7 | Read and understand |
+| **Required practice** | 5.10 steps 1–7 (book's project), step 8 (your team's) | All eight steps, including the **review in step 6** (with another person, or labelled a solo self-review) |
+| **Lab tool** | 5.1 | **PMD 7.28.0**, a **one-time download** |
+| **Optional** | 5.8, end of 5.10, 5.11, 5.12 | AI activity, extension, questions, transfer challenge |
 
 ---
 
@@ -182,6 +183,21 @@ By the end of this chapter, you should be able to:
 
 ---
 
+## Boundary Cases for the Two Policies
+
+| Policy | Existing active | Days | Result |
+|---|---|---|---|
+| Student | 2 | 7 | **Accepted** (both at the limit) |
+| Student | 3 | 7 | Rejected: one reservation too many |
+| Student | 0 | 8 | Rejected: one day too long |
+| Staff | 4 | 14 | **Accepted** (both at the limit) |
+| Staff | 5 | 14 | Rejected: one reservation too many |
+| Staff | 0 | 15 | Rejected: one day too long |
+
+* Off-by-one mistakes (`<` for `<=`) show up **exactly at these edges**. The same cases appear in `Chapter05Checks`.
+
+---
+
 ## This Is a Feature Change
 
 * A staff request for fourteen days can now succeed where the existing four-argument operation **would reject it**.
@@ -210,6 +226,7 @@ By the end of this chapter, you should be able to:
 
 * All stored records still count as **active**.
 * Storage remains **in memory**; calls remain **sequential**; intervals remain **half-open**.
+  * Half-open: the start day is included, the end day is not. `[20 Oct, 22 Oct)` and `[22 Oct, 23 Oct)` are **adjacent, not overlapping**.
 * **No** cancellation, return processing, catalogue, email delivery or availability enquiry is added.
 * These boundaries stop a design exercise becoming **an unreviewable expansion of the system**.
 
@@ -481,7 +498,7 @@ public final class ConfirmationFormatter {
 
 ## The Cost of the New Boundary
 
-* The original private method was **already a useful seam**.
+* The original private method was **already a useful seam**: a place where you can change what the program does without editing the code at that place (more in Chapter 11).
 * A separate class gives the formatting change a **named home** and lets you examine it without running a reservation scenario.
 * The cost: **another file, another object, another call to follow**.
 * If formatting were a stable one-line expression with no independent change pressure, **keeping the private method could be reasonable**.
@@ -887,9 +904,14 @@ static final class PositiveOnlyHistory extends IntHistory {
 
 ## Other Faulty Variants
 
-* **Accept `-2` but ignore it:** avoids the exception, **weakens the append guarantee**.
-* **Erase earlier entries whenever a new value arrives:** violates **preservation of history**.
+| On `add(-2)` the subtype… | Promise broken | In contract terms |
+|---|---|---|
+| Throws | Accept any `int` | **Stronger precondition** |
+| Silently ignores it | Append it once | **Weaker postcondition** |
+| Erases earlier entries | Keep earlier entries in order | **Broken invariant / history** |
+
 * Three different failures, **one identical signature** `void add(int)`.
+* Rule of thumb: a subtype may **require no more** and must **promise no less**.
 
 ---
 
@@ -988,7 +1010,7 @@ Separate positive-history contract passed.
 
 * The **exact confirmation assertions** protect punctuation, identifiers and date formatting.
 * **Overlap, adjacency and count checks** protect the reservation algorithm.
-* **Snapshot checks** protect observation of stored state.
+* **Snapshot checks** protect observation of stored state: copy `reservations()`, make the request, assert the list is **unchanged**.
 * These stay **unchanged** through Stage A and the compatibility part of Stage B.
 
 ---
@@ -999,7 +1021,7 @@ Separate positive-history contract passed.
 * Accepted **fourteen-day** duration and rejected **fifteen-day** duration.
 * Cross-category: a staff booking **still blocks** an overlapping student request.
 * The original overload **still rejects** a student's eight-day request.
-* AQ-01 to AQ-05 are **not** part of this result: no availability API exists.
+* AQ-01 to AQ-05, the **availability-query examples planned in Chapter 4 for US-02**, are **not** part of this result: no availability API exists.
 
 ---
 
@@ -1251,7 +1273,7 @@ System.out.println(coordinator.reserve("B1", "CAM1", day.plusDays(14), 1));
 |---|---|---|
 | Any different policy result violates LSP | Student and staff intentionally have different limits | Compare with the shared contract |
 | Better wording is part of a refactoring | "Reserved" breaks the preserved result | Separate the presentation feature from extraction |
-| A passed LSP demo validates the subtype | The harness may have successfully detected a violation | State what the demonstration observed |
+| A passed LSP demo validates the subtype | The demo passes when it **catches** the subtype failing: green means the violation was found | State what the demonstration observed |
 
 ---
 
@@ -1430,6 +1452,8 @@ System.out.println(coordinator.reserve("B1", "CAM1", day.plusDays(14), 1));
 2. Against which variation is the policy design relatively protected, and which selection code remains open to change?
 3. How can two implementations return different booleans and still satisfy the same policy interface contract?
 4. Why is extracting the formatter a refactoring while introducing staff limits is a feature change?
+
+* **Write your own answer first.** Guidance follows on the next slides; full model answers are in the companion, Section 9.
 
 ---
 
