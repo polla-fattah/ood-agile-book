@@ -15,7 +15,7 @@ There is a second reason for care. A colleague once tidied a report like this on
 
 Along the way you will learn to diagnose a smell from a concrete difficulty of change instead of treating it as a verdict, to tell a refactoring from a behaviour change and say what must stay the same, and to write characterisation tests that record current behaviour, including behaviour that looks wrong. You will create a seam that removes a hidden dependency so that the code can be tested, apply small refactorings (Extract Method, Extract Class, Move Method, Rename) with a check after each step and a way back, and record uncertainties, suspected defects and technical debt separately, with evidence.
 
-This is Week 10, supporting LO3 and LO4. The weekly reading is the refactoring chapter of Martin [13]; Feathers [14] is the recommended companion on legacy code. The Week 10 lab is refactoring untested legacy code with regression tests. The chapter creates no new deadlines, weights or marking rules. Quiz 2 is held in Week 10 and covers dependency injection, TDD and test doubles, design patterns and layered architecture (Weeks 5 to 9); the legacy lab in this chapter is separate from that scope, and Section 11.11 gives revision pointers for the quiz.
+This is Week 10, supporting LO3 and LO4. The weekly reading is the refactoring chapter of Martin [13]; Feathers [14] is the recommended companion on legacy code. The Week 10 lab is refactoring untested legacy code with regression tests. The chapter creates no new deadlines, weights or marking rules. Quiz 2 is also in Week 10, but it does not cover this chapter's legacy lab; Section 11.11 gives revision pointers.
 
 You start from Chapter 10's Java 17 project and its package structure. This chapter adds one isolated package, `legacy`, which stands for the old records system's overdue report. It is not part of the lending layers: production code must not refer to it, just as it must not refer to `patterns` or `behaviour`, and the dependency test from Chapter 10 now checks that. Only bootstrap launches it or feeds it rows. The companion holds the complete code, every refactoring stage, the tests, model answers and teaching notes.
 
@@ -138,7 +138,7 @@ The last row is a deliberate counter-example. Not every smell needs repair. A sm
 
 ## 11.3 Pinning what the code does: characterisation tests
 
-A **regression test** protects behaviour that everyone agrees is correct. A **characterisation test** records what the code does today, whatever that is, so that you will notice if a change alters it [3]. The two look the same in the test framework, but they make different promises. A passing characterisation test means “unchanged”. It does not mean “correct”.
+A **regression test** protects behaviour that everyone agrees is correct. A **characterisation test** records what the code does today, whatever that is, so that you will notice if a change alters it [3]. The two look the same in the test framework, but they make different promises. A passing characterisation test means “unchanged”. It does not mean “correct”. Similar techniques go by the names golden master testing and approval testing.
 
 ### How to write one
 
@@ -175,10 +175,10 @@ The observed fines for one loan, run on the supplied code with today fixed at 20
 | T | 25, 26, 100 | 5.00 | The cap is reached at 25 days and holds |
 | X (unknown) | 1 | **1.00** | Suspected defect: no grace |
 | X (unknown) | 100 | **100.00** | Suspected defect: no cap |
-| s (lower case) | 3 | **3.00** | Suspected defect: a typo in the data costs six times the student fine |
+| s (lower case) | 3 | **3.00** | Suspected defect: a lower-case typo skips the grace period (3.00 here, against 0.50 for a student) |
 | blank | 2 | **2.00** | Same branch |
 
-Four further observations belong in the suite: a loan due today or later is not listed; a returned loan is ignored; a null kind throws `NullPointerException` (and only for a loan that is actually overdue); and under a German locale the amounts print with a comma. The list shows one example of each class that is not simply expected: the grace listing and the comma are *surprising*, the unknown kinds are *suspected defects*, and the null-kind failure is *unknown*.
+Four further observations belong in the suite: a loan due today or later is not listed; a returned loan is ignored; a null kind throws `NullPointerException` (and only for a loan that is actually overdue); and under a German locale the amounts print with a comma. The list shows one example of each class that is not simply expected: the grace listing and the comma are *surprising*, the unknown kinds are *suspected defects*, and the null-kind failure is *unknown*. The four unknown-kind rows in the table count as three suspected defects: no grace, no cap, and kinds that must match exactly (the lower-case `s` and the blank kind share this third one).
 
 ### One test, in the style used here
 
@@ -190,6 +190,8 @@ void otherKindsPayTheFullRateWithNoGraceOrCap(String kind, int daysLate, String 
     assertEquals(oneLoan(daysLate, fine), OverdueReport.build(List.of(open(kind, daysLate)), TODAY));
 }
 ```
+
+`@ParameterizedTest` with `@CsvSource` runs the same test body once for each row [12].
 
 The comment is part of the test. In six months someone will see this test fail while making an unrelated change, and the comment tells them whether to fix their change or to ask a question.
 
@@ -238,7 +240,7 @@ The report now takes a date, so the *caller* decides which calendar date “toda
 
 ### The locale and the output stream
 
-The other two dependencies are left alone, because changing them would be a bigger edit than the tests justify. Instead the tests deal with them. One test setup step sets the default locale to `Locale.ROOT` before each test and restores it afterwards. One test sets it to `Locale.GERMANY` and records the comma. One test replaces `System.out` and restores it in a `finally` block. Both are global, process-wide state. Tests that change them cannot safely run in parallel, and a test that forgets to restore them will break an unrelated test far away, so the restoring is part of the technique.
+The other two dependencies are left alone, because changing them would be a bigger edit than the tests justify. Instead the tests deal with them. One test setup step sets the default locale to `Locale.ROOT` before each test and restores it afterwards. One test sets it to `Locale.GERMANY` and records the comma. One test replaces `System.out` and restores it in a `finally` block. Both are global, process-wide state. Tests that change them cannot safely run in parallel, and a test that forgets to restore them will break an unrelated test far away, so the restoring is part of the technique. JUnit 5 can help here: `@ResourceLock(Resources.LOCALE)` and `@ResourceLock(Resources.SYSTEM_OUT)` make tests that touch those resources run one at a time even when parallel execution is switched on [12].
 
 A better seam would be a `PrintStream` parameter on `print`, and a locale argument to the formatting. They are worth adding when you have a reason to change those lines. Without a reason, the test setup is enough.
 
@@ -288,6 +290,22 @@ private static final FinePolicy STAFF = new FinePolicy(5, 0.25, 5.00);
 private static final FinePolicy ANY_OTHER_KIND = new FinePolicy(0, 1.00, Double.MAX_VALUE);
 ```
 
+The report also needs a small lookup that chooses a policy for a borrower kind:
+
+```java
+private static FinePolicy policyFor(String kind) {
+    if (kind.equals("S")) {
+        return STUDENT;
+    }
+    if (kind.equals("T")) {
+        return STAFF;
+    }
+    return ANY_OTHER_KIND;
+}
+```
+
+Notice that it writes `kind.equals("S")` and not `"S".equals(kind)`. The second form is usually the safer habit, but here it would change behaviour: a null kind would no longer throw `NullPointerException`, and the null-kind test pinned in Section 11.3 would fail. A change like that is a behaviour change, so it does not belong in a refactoring.
+
 The new code is not obviously equal to the old, so check it. For the student branch the old code had `if (late > 2) { fine = (late - 2) * 0.50; if (fine > 10) fine = 10; }`. The new code returns 0 when `late <= 2`, which is the same condition negated, and otherwise returns the smaller of `(late - 2) * 0.50` and 10, which is what the capped assignment computed. The staff branch is the same with 5, 0.25 and 5. For other kinds, grace 0, rate 1.00 and no cap give `1.00 * late`. The tests then confirm the algebra for the inputs they cover.
 
 ```mermaid
@@ -324,7 +342,7 @@ Notice what the refactoring did not do. The odd third branch did not disappear, 
 
 ### Stage 4: Rename and tidy
 
-The last step renames `r` to `row` and `late` to `daysLate`, uses a for-each loop, replaces `String +=` with a `StringBuilder` and renames `count` and `total` to `overdueCount` and `totalFines`. None of this changes the output. The method after the four stages is:
+The last step renames `r` to `row` and `late` to `daysLate`, uses a for-each loop, and renames `count` and `total` to `overdueCount` and `totalFines`. It also replaces `String +=` with a `StringBuilder`, which is the one change here that Section 11.2 called not worth making. It is included only because the method is being rewritten anyway; in a real project it would be its own commit, or be left out. None of this changes the output. The method after the four stages is:
 
 ```java
 public static String build(List<LoanRow> rows, LocalDate today) {
@@ -407,7 +425,7 @@ The companion contains two model records for this report: **ADR-011**, a decisio
 | Evidence | Grace number appears twice per branch; output varies by date and locale; no tests |
 | Cost (interest) | Each fine change needs careful edits in several places and a manual check |
 | Decision | Paid down: seam, tests and refactoring in five commits |
-| Remaining | Three suspected defects, one unknown (Section 11.3) |
+| Remaining | Three suspected defects (no grace, no cap, exact-match kinds) and one unknown (the null-kind failure) (Section 11.3) |
 
 ### Defects, doubts and preferences
 
@@ -441,7 +459,7 @@ if (!row.due.isAfter(today)) {
 }
 ```
 
-There are three claims. **Trace the first one before running anything.** On the due date, `daysLate` is 0, so the original skips the row. What does `!row.due.isAfter(today)` do for a row due today? Then apply each claim to its own copy of the code and run the suite, so that you can see which tests belong to which claim. Finally, apply the whole patch. Answer: is “equivalent” true? What does choosing the policy first do to a loan that is returned, or not yet due, when its kind is `null`? Is treating unknown kinds as students a refactoring?
+There are three claims. **Trace the first one before running anything.** `ChronoUnit.DAYS.between` counts whole days with the end date excluded [10], so on the due date `daysLate` is 0 and the original skips the row. What does `!row.due.isAfter(today)` do for a row due today? (A tempting alternative, `Period.between(due, today).getDays()`, would be wrong for loans more than a month late, because it returns only the days field and keeps months and years separately [11].) Then apply each claim to its own copy of the code and run the suite, so that you can see which tests belong to which claim. Finally, apply the whole patch. Answer: is “equivalent” true? The `if (row.returned) { continue; }` check above these lines is unchanged, so returned loans are still skipped. What does choosing the policy first do to a loan that is not yet due when its kind is null? Is treating unknown kinds as students a refactoring?
 
 A repair is possible for the first two claims: keep the neater structure but restore the original test and the original lookup. The third is a functional change, so it needs a decision from the records office and its own commit with replaced tests. The patch's own summary was confident and wrong in all three places. Passing tests and your own trace are the evidence here. A live AI service is optional: give it synthetic data, keep its actual output, apply any patch to a scratch copy and treat its explanation as a claim to check.
 
